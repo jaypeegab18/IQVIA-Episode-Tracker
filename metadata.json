@@ -1,0 +1,6 @@
+{
+  "name": "Package Revenue & Episode Reporting System",
+  "description": "Hospital package revenue calculation and department episode reporting system with dynamic Excel header detection, package configuration, and validation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
