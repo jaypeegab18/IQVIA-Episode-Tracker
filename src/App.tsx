@@ -34,6 +34,7 @@ import { MappingReviewModal } from './components/MappingReviewModal';
 import { ConfigImportExportModal } from './components/ConfigImportExportModal';
 import { ClearDataConfirmModal } from './components/ClearDataConfirmModal';
 import { PackageConfigModal } from './components/PackageConfigModal';
+import { Analytics } from '@vercel/analytics/react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
@@ -464,6 +465,7 @@ export default function App() {
           settings={settings}
         />
       )}
+      <Analytics />
     </div>
   );
 }
