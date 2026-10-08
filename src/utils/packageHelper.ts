@@ -7,27 +7,33 @@ import { ConfiguredPackage, PackageDepartmentConfig, PackageDeptValidationDetail
 export function getPackageDepartmentConfigs(pkg: ConfiguredPackage): PackageDepartmentConfig[] {
   if (!pkg) return [];
   if (pkg.departmentConfigs && Array.isArray(pkg.departmentConfigs) && pkg.departmentConfigs.length > 0) {
-    return pkg.departmentConfigs.map((cfg) => ({
-      department: cfg.department.trim(),
-      episodesPerPatient: typeof cfg.episodesPerPatient === 'number' && cfg.episodesPerPatient >= 0 ? cfg.episodesPerPatient : 1,
-      revenueAmount: typeof cfg.revenueAmount === 'number' && cfg.revenueAmount >= 0 ? cfg.revenueAmount : 0,
-      isActive: cfg.isActive !== undefined ? Boolean(cfg.isActive) : true,
-    }));
+    return pkg.departmentConfigs
+      .filter((cfg) => cfg && typeof cfg === 'object')
+      .map((cfg) => ({
+        department: String(cfg.department || '').trim(),
+        episodesPerPatient: typeof cfg.episodesPerPatient === 'number' && cfg.episodesPerPatient >= 0 ? cfg.episodesPerPatient : 1,
+        revenueAmount: typeof cfg.revenueAmount === 'number' && cfg.revenueAmount >= 0 ? cfg.revenueAmount : 0,
+        isActive: cfg.isActive !== undefined ? Boolean(cfg.isActive) : true,
+      }))
+      .filter((cfg) => cfg.department.length > 0);
   }
 
   // Fallback / migration from legacy fields
-  const depts = pkg.departmentMappings || [];
-  return depts.map((deptName) => {
-    const trimmed = deptName.trim();
-    const multiplier = pkg.episodeMultiplier?.[trimmed] ?? 1;
-    const amount = pkg.departmentRevenueConfig?.[trimmed] ?? 0;
-    return {
-      department: trimmed,
-      episodesPerPatient: multiplier,
-      revenueAmount: amount,
-      isActive: true,
-    };
-  });
+  const depts = Array.isArray(pkg.departmentMappings) ? pkg.departmentMappings : [];
+  return depts
+    .filter((deptName) => deptName !== null && deptName !== undefined)
+    .map((deptName) => {
+      const trimmed = String(deptName).trim();
+      const multiplier = pkg.episodeMultiplier?.[trimmed] ?? 1;
+      const amount = pkg.departmentRevenueConfig?.[trimmed] ?? 0;
+      return {
+        department: trimmed,
+        episodesPerPatient: typeof multiplier === 'number' && multiplier >= 0 ? multiplier : 1,
+        revenueAmount: typeof amount === 'number' && amount >= 0 ? amount : 0,
+        isActive: true,
+      };
+    })
+    .filter((cfg) => cfg.department.length > 0);
 }
 
 /**
@@ -46,25 +52,28 @@ export function syncPackageDepartmentConfigs(
   const episodeMultiplier: Record<string, number> = {};
   const departmentRevenueConfig: Record<string, number> = {};
 
-  const cleanConfigs = departmentConfigs.map((cfg) => {
-    const dept = cfg.department.trim();
-    const episodes = typeof cfg.episodesPerPatient === 'number' && cfg.episodesPerPatient >= 0 ? cfg.episodesPerPatient : 1;
-    const revenue = typeof cfg.revenueAmount === 'number' && cfg.revenueAmount >= 0 ? cfg.revenueAmount : 0;
-    const isActive = cfg.isActive !== undefined ? Boolean(cfg.isActive) : true;
+  const cleanConfigs = (departmentConfigs || [])
+    .filter((cfg) => cfg && typeof cfg === 'object')
+    .map((cfg) => {
+      const dept = String(cfg.department || '').trim();
+      const episodes = typeof cfg.episodesPerPatient === 'number' && cfg.episodesPerPatient >= 0 ? cfg.episodesPerPatient : 1;
+      const revenue = typeof cfg.revenueAmount === 'number' && cfg.revenueAmount >= 0 ? cfg.revenueAmount : 0;
+      const isActive = cfg.isActive !== undefined ? Boolean(cfg.isActive) : true;
 
-    if (isActive) {
-      departmentMappings.push(dept);
-      episodeMultiplier[dept] = episodes;
-      departmentRevenueConfig[dept] = revenue;
-    }
+      if (isActive && dept.length > 0) {
+        departmentMappings.push(dept);
+        episodeMultiplier[dept] = episodes;
+        departmentRevenueConfig[dept] = revenue;
+      }
 
-    return {
-      department: dept,
-      episodesPerPatient: episodes,
-      revenueAmount: revenue,
-      isActive,
-    };
-  });
+      return {
+        department: dept,
+        episodesPerPatient: episodes,
+        revenueAmount: revenue,
+        isActive,
+      };
+    })
+    .filter((cfg) => cfg.department.length > 0);
 
   return {
     departmentConfigs: cleanConfigs,
@@ -86,6 +95,17 @@ export function validateDepartmentConfigs(pkg: ConfiguredPackage): {
   details: PackageDeptValidationDetail[];
   summaryMessage: string;
 } {
+  if (!pkg) {
+    return {
+      isValid: false,
+      activeCount: 0,
+      totalCount: 0,
+      missingRevenueDepts: [],
+      details: [],
+      summaryMessage: 'No package specified.',
+    };
+  }
+
   const configs = getPackageDepartmentConfigs(pkg);
   const activeConfigs = configs.filter((c) => c.isActive);
   const missingRevenueDepts: string[] = [];

@@ -29,17 +29,25 @@ const KNOWN_PATIENT_FIELD_PATTERNS = [
   /^member\s*pin$/i,
   /^member\s*type$/i,
   /^station$/i,
+  /^nursing\s*station$/i,
+  /^ward$/i,
+  /^bed$/i,
   /^room(\s*no|\s*number)?$/i,
   /^date\s*of\s*birth$/i,
   /^dob$/i,
+  /^birth\s*date$/i,
   /^classification$/i,
+  /^patient\s*class$/i,
   /^admission\s*date$/i,
+  /^admit\s*date$/i,
   /^discharge\s*date$/i,
+  /^discharged\s*date$/i,
   /^primary\s*care\s*provider$/i,
   /^care\s*provider$/i,
   /^primary\s*doctor$/i,
   /^doctor$/i,
   /^physician$/i,
+  /^attending\s*doctor$/i,
   /^primary\s*department$/i,
   /^gender$/i,
   /^sex$/i,
@@ -53,12 +61,27 @@ const KNOWN_PATIENT_FIELD_PATTERNS = [
   /^civil\s*status$/i,
   /^contact\s*no$/i,
   /^address$/i,
+  /^total\s*(amount|bill|gross|net)?$/i,
+  /^net\s*amount$/i,
+  /^gross\s*amount$/i,
+  /^discount$/i,
+  /^philhealth$/i,
+  /^vat$/i,
+  /^balance$/i,
+  /^payment$/i,
+  /^invoice(\s*no|\s*number)?$/i,
+  /^bill(\s*no|\s*number)?$/i,
+  /^case\s*no$/i,
+  /^transaction(\s*no|\s*id)?$/i,
+  /^date$/i,
+  /^time$/i,
 ];
 
 /**
  * Checks if a header string is likely a standard patient info column
  */
 export function isLikelyPatientField(header: string): boolean {
+  if (!header || typeof header !== 'string') return false;
   const clean = header.trim();
   return KNOWN_PATIENT_FIELD_PATTERNS.some((pattern) => pattern.test(clean));
 }
@@ -76,6 +99,26 @@ export function cleanNumericValue(val: any): {
     return { isValid: false, value: 0, rawText: '', isEmpty: true };
   }
 
+  // Boolean cell handling (e.g. checkbox column in Excel)
+  if (typeof val === 'boolean') {
+    return {
+      isValid: val,
+      value: val ? 1 : 0,
+      rawText: val ? 'TRUE' : 'FALSE',
+      isEmpty: !val,
+    };
+  }
+
+  // Date cell handling
+  if (val instanceof Date) {
+    return {
+      isValid: false,
+      value: 0,
+      rawText: val.toLocaleDateString(),
+      isEmpty: false,
+    };
+  }
+
   if (typeof val === 'number') {
     if (isNaN(val)) {
       return { isValid: false, value: 0, rawText: 'NaN', isEmpty: false };
@@ -90,6 +133,15 @@ export function cleanNumericValue(val: any): {
 
   const str = String(val).trim();
   if (str === '' || str === '-' || str === '--') {
+    return { isValid: false, value: 0, rawText: str, isEmpty: true };
+  }
+
+  // Common checkmarks or Yes indicators
+  const lower = str.toLowerCase();
+  if (lower === 'true' || lower === 'yes' || lower === 'y' || lower === '✓' || lower === '✔') {
+    return { isValid: true, value: 1, rawText: str, isEmpty: false };
+  }
+  if (lower === 'false' || lower === 'no' || lower === 'n') {
     return { isValid: false, value: 0, rawText: str, isEmpty: true };
   }
 
@@ -189,7 +241,7 @@ export async function parseExcelWorkbook(
             if (cellVal !== '' && cellVal !== null && cellVal !== undefined) {
               nonEmptyCount++;
               if (sampleValues.length < 5) {
-                sampleValues.push(cellVal);
+                sampleValues.push(cellVal instanceof Date ? cellVal.toLocaleDateString() : String(cellVal));
               }
               const numCheck = cleanNumericValue(cellVal);
               if (numCheck.isValid) {
@@ -249,6 +301,7 @@ export async function parseExcelWorkbook(
  * Finds the patient's full name from available columns
  */
 export function extractPatientName(row: Record<string, any>, headers: string[]): string {
+  if (!row || !Array.isArray(headers)) return 'UNKNOWN PATIENT';
   const nameKeys = [
     'fullname',
     'full name',
@@ -260,17 +313,20 @@ export function extractPatientName(row: Record<string, any>, headers: string[]):
   ];
 
   for (const key of nameKeys) {
-    const foundHdr = headers.find((h) => h.toLowerCase().trim() === key);
-    if (foundHdr && row[foundHdr] && String(row[foundHdr]).trim().length > 0) {
+    const foundHdr = headers.find((h) => h && typeof h === 'string' && h.toLowerCase().trim() === key);
+    if (foundHdr && row[foundHdr] !== undefined && row[foundHdr] !== null && String(row[foundHdr]).trim().length > 0) {
       return String(row[foundHdr]).trim();
     }
   }
 
   // Fallback: check if header includes name
   for (const hdr of headers) {
-    if (hdr.toLowerCase().includes('fullname') || hdr.toLowerCase().includes('patient name')) {
-      if (row[hdr] && String(row[hdr]).trim().length > 0) {
-        return String(row[hdr]).trim();
+    if (hdr && typeof hdr === 'string') {
+      const lower = hdr.toLowerCase();
+      if (lower.includes('fullname') || lower.includes('patient name')) {
+        if (row[hdr] !== undefined && row[hdr] !== null && String(row[hdr]).trim().length > 0) {
+          return String(row[hdr]).trim();
+        }
       }
     }
   }
@@ -282,9 +338,10 @@ export function extractPatientName(row: Record<string, any>, headers: string[]):
  * Finds MRN from row
  */
 export function extractMRN(row: Record<string, any>, headers: string[]): string {
+  if (!row || !Array.isArray(headers)) return '';
   const mrnKeys = ['mrn', 'pin', 'patient id', 'patient no', 'member pin', 'account no'];
   for (const key of mrnKeys) {
-    const foundHdr = headers.find((h) => h.toLowerCase().trim() === key);
+    const foundHdr = headers.find((h) => h && typeof h === 'string' && h.toLowerCase().trim() === key);
     if (foundHdr && row[foundHdr] !== undefined && row[foundHdr] !== null && String(row[foundHdr]).trim().length > 0) {
       return String(row[foundHdr]).trim();
     }
@@ -296,9 +353,10 @@ export function extractMRN(row: Record<string, any>, headers: string[]): string 
  * Finds Visit ID from row
  */
 export function extractVisitId(row: Record<string, any>, headers: string[]): string {
+  if (!row || !Array.isArray(headers)) return '';
   const visitKeys = ['visit id', 'visitid', 'visit no', 'admission no', 'encounter id', 'case no'];
   for (const key of visitKeys) {
-    const foundHdr = headers.find((h) => h.toLowerCase().trim() === key);
+    const foundHdr = headers.find((h) => h && typeof h === 'string' && h.toLowerCase().trim() === key);
     if (foundHdr && row[foundHdr] !== undefined && row[foundHdr] !== null && String(row[foundHdr]).trim().length > 0) {
       return String(row[foundHdr]).trim();
     }
@@ -310,9 +368,27 @@ export function extractVisitId(row: Record<string, any>, headers: string[]): str
  * Finds standard metadata from row
  */
 export function extractPatientMetadata(row: Record<string, any>, headers: string[]) {
+  if (!row || !Array.isArray(headers)) {
+    return {
+      station: '',
+      roomNo: '',
+      dob: '',
+      classification: '',
+      memberFullname: '',
+      memberPin: '',
+      memberType: '',
+      admissionDate: '',
+      dischargeDate: '',
+      primaryCareprovider: '',
+      primaryDepartment: '',
+      gender: '',
+      age: '',
+    };
+  }
+
   const findValue = (keys: string[]): string => {
     for (const key of keys) {
-      const foundHdr = headers.find((h) => h.toLowerCase().trim() === key);
+      const foundHdr = headers.find((h) => h && typeof h === 'string' && h.toLowerCase().trim() === key);
       if (foundHdr && row[foundHdr] !== undefined && row[foundHdr] !== null && String(row[foundHdr]).trim().length > 0) {
         return String(row[foundHdr]).trim();
       }
@@ -349,16 +425,22 @@ export function processRawRowsToPackageRecords(
   selectedPackageHeaders: string[],
   configuredPackages: ConfiguredPackage[]
 ): PatientPackageRecord[] {
+  if (!Array.isArray(rawRows) || !Array.isArray(selectedPackageHeaders) || selectedPackageHeaders.length === 0) {
+    return [];
+  }
+
+  const safeHeaders = Array.isArray(rawHeaders) ? rawHeaders : [];
+  const safeConfiguredPkgs = Array.isArray(configuredPackages) ? configuredPackages : [];
   const records: PatientPackageRecord[] = [];
 
   // Map configured packages by header & name & alias for O(1) lookup
   const packageByHeaderMap = new Map<string, ConfiguredPackage>();
-  for (const pkg of configuredPackages) {
+  for (const pkg of safeConfiguredPkgs) {
     if (!pkg || !pkg.name) continue;
     
-    if (pkg.mappedHeaders) {
+    if (Array.isArray(pkg.mappedHeaders)) {
       for (const h of pkg.mappedHeaders) {
-        packageByHeaderMap.set(normalizeText(h), pkg);
+        if (h) packageByHeaderMap.set(normalizeText(h), pkg);
       }
     }
     packageByHeaderMap.set(normalizeText(pkg.name), pkg);
@@ -368,98 +450,109 @@ export function processRawRowsToPackageRecords(
   }
 
   rawRows.forEach((row, rowIndex) => {
-    const patientName = extractPatientName(row, rawHeaders);
-    const mrn = extractMRN(row, rawHeaders);
-    const visitId = extractVisitId(row, rawHeaders);
-    const metadata = extractPatientMetadata(row, rawHeaders);
+    if (!row || typeof row !== 'object') return;
 
-    // Check every selected package column
-    for (const rawPackageHeader of selectedPackageHeaders) {
-      const cellVal = row[rawPackageHeader];
-      const numResult = cleanNumericValue(cellVal);
+    try {
+      const patientName = extractPatientName(row, safeHeaders);
+      const mrn = extractMRN(row, safeHeaders);
+      const visitId = extractVisitId(row, safeHeaders);
+      const metadata = extractPatientMetadata(row, safeHeaders);
 
-      // If empty or 0, patient did not avail this package
-      if (numResult.isEmpty) {
-        continue;
-      }
+      // Check every selected package column
+      for (const rawPackageHeader of selectedPackageHeaders) {
+        if (!rawPackageHeader) continue;
+        const cellVal = row[rawPackageHeader];
+        const numResult = cleanNumericValue(cellVal);
 
-      // Check if mapped
-      const mappedPkg = packageByHeaderMap.get(normalizeText(rawPackageHeader));
-
-      const validationErrors: string[] = [];
-      const validationWarnings: string[] = [];
-
-      if (!mappedPkg) {
-        validationErrors.push(`Unmapped package: "${rawPackageHeader}"`);
-      } else {
-        if (!mappedPkg.departmentMappings || mappedPkg.departmentMappings.length === 0) {
-          validationWarnings.push(`Package "${mappedPkg.name}" has no departments configured.`);
-        }
-      }
-
-      if (!numResult.isValid) {
-        validationErrors.push(`Invalid package amount "${numResult.rawText}" (must be a positive number).`);
-      }
-
-      // Build department episodes and department revenue based purely on Settings package department configuration
-      const departmentEpisodes: Record<string, number> = {};
-      const departmentRevenues: Record<string, number> = {};
-      const departmentRates: Record<string, number> = {};
-      let totalEpisodes = 0;
-      let totalDepartmentRevenue = 0;
-
-      if (mappedPkg) {
-        const deptConfigs = getPackageDepartmentConfigs(mappedPkg);
-        const activeConfigs = deptConfigs.filter((c) => c.isActive);
-
-        if (activeConfigs.length === 0) {
-          validationWarnings.push(`Package "${mappedPkg.name}" has no active departments configured.`);
+        // If empty or 0, patient did not avail this package
+        if (numResult.isEmpty) {
+          continue;
         }
 
-        for (const cfg of activeConfigs) {
-          const dept = cfg.department;
-          const episodes = cfg.episodesPerPatient > 0 ? cfg.episodesPerPatient : 1;
-          const rate = cfg.revenueAmount >= 0 ? cfg.revenueAmount : 0;
-          const deptRev = episodes * rate;
+        // Check if mapped
+        const mappedPkg = packageByHeaderMap.get(normalizeText(rawPackageHeader));
 
-          departmentEpisodes[dept] = episodes;
-          departmentRevenues[dept] = deptRev;
-          departmentRates[dept] = rate;
+        const validationErrors: string[] = [];
+        const validationWarnings: string[] = [];
 
-          totalEpisodes += episodes;
-          totalDepartmentRevenue += deptRev;
-
-          if (rate === 0) {
-            validationWarnings.push(
-              `Department "${dept}" under "${mappedPkg.name}" has no revenue amount rate configured.`
-            );
+        if (!mappedPkg) {
+          validationErrors.push(`Unmapped package: "${rawPackageHeader}"`);
+        } else {
+          if (!mappedPkg.departmentMappings || mappedPkg.departmentMappings.length === 0) {
+            validationWarnings.push(`Package "${mappedPkg.name}" has no departments configured.`);
           }
         }
+
+        if (!numResult.isValid) {
+          validationErrors.push(`Invalid package amount "${numResult.rawText}" (must be a positive number).`);
+        }
+
+        // Build department episodes and department revenue based purely on Settings package department configuration
+        const departmentEpisodes: Record<string, number> = {};
+        const departmentRevenues: Record<string, number> = {};
+        const departmentRates: Record<string, number> = {};
+        let totalEpisodes = 0;
+        let totalDepartmentRevenue = 0;
+
+        if (mappedPkg) {
+          const deptConfigs = getPackageDepartmentConfigs(mappedPkg);
+          const activeConfigs = (deptConfigs || []).filter((c) => c && c.isActive);
+
+          if (activeConfigs.length === 0) {
+            validationWarnings.push(`Package "${mappedPkg.name}" has no active departments configured.`);
+          }
+
+          for (const cfg of activeConfigs) {
+            if (!cfg || !cfg.department) continue;
+            const dept = cfg.department;
+            const episodes = typeof cfg.episodesPerPatient === 'number' && cfg.episodesPerPatient > 0 ? cfg.episodesPerPatient : 1;
+            const rate = typeof cfg.revenueAmount === 'number' && cfg.revenueAmount >= 0 ? cfg.revenueAmount : 0;
+            const deptRev = episodes * rate;
+
+            departmentEpisodes[dept] = episodes;
+            departmentRevenues[dept] = deptRev;
+            departmentRates[dept] = rate;
+
+            totalEpisodes += episodes;
+            totalDepartmentRevenue += deptRev;
+
+            if (rate === 0) {
+              validationWarnings.push(
+                `Department "${dept}" under "${mappedPkg.name}" has no revenue amount rate configured.`
+              );
+            }
+          }
+        }
+
+        const safeHdrKey = String(rawPackageHeader).replace(/[^\w]/g, '_').substring(0, 30);
+        const recordId = `rec_${rowIndex}_${safeHdrKey}_${Math.random().toString(36).substring(2, 7)}`;
+
+        const record: PatientPackageRecord = {
+          id: recordId,
+          rowIndex: rowIndex + 2, // 1-based, skipping header row
+          patientName,
+          mrn,
+          visitId,
+          rawPackageHeader,
+          mappedPackageId: mappedPkg?.id || '',
+          mappedPackageName: mappedPkg?.name || rawPackageHeader,
+          packageRevenue: numResult.isValid ? numResult.value : 0,
+          rawValue: cellVal,
+          isRevenueValid: numResult.isValid,
+          departmentEpisodes,
+          departmentRevenues,
+          departmentRates,
+          totalEpisodes,
+          totalDepartmentRevenue,
+          metadata,
+          validationErrors,
+          validationWarnings,
+        };
+
+        records.push(record);
       }
-
-      const record: PatientPackageRecord = {
-        id: `rec_${rowIndex}_${encodeURIComponent(rawPackageHeader)}_${Math.random().toString(36).substring(2, 6)}`,
-        rowIndex: rowIndex + 2, // 1-based, skipping header row
-        patientName,
-        mrn,
-        visitId,
-        rawPackageHeader,
-        mappedPackageId: mappedPkg?.id || '',
-        mappedPackageName: mappedPkg?.name || rawPackageHeader,
-        packageRevenue: numResult.isValid ? numResult.value : 0,
-        rawValue: cellVal,
-        isRevenueValid: numResult.isValid,
-        departmentEpisodes,
-        departmentRevenues,
-        departmentRates,
-        totalEpisodes,
-        totalDepartmentRevenue,
-        metadata,
-        validationErrors,
-        validationWarnings,
-      };
-
-      records.push(record);
+    } catch (rowErr) {
+      console.warn(`Error processing row ${rowIndex}:`, rowErr);
     }
   });
 

@@ -167,31 +167,41 @@ export default function App() {
 
   // Dynamically Process Patient Records based on selected packages and configured packages
   const patientRecords = useMemo(() => {
-    if (!parsedExcelData || selectedPackageHeaders.length === 0) {
+    if (!parsedExcelData || !Array.isArray(selectedPackageHeaders) || selectedPackageHeaders.length === 0) {
       return [];
     }
 
-    return processRawRowsToPackageRecords(
-      parsedExcelData.rawRows,
-      parsedExcelData.rawHeaders,
-      selectedPackageHeaders,
-      configuredPackages
-    );
+    try {
+      return processRawRowsToPackageRecords(
+        parsedExcelData.rawRows || [],
+        parsedExcelData.rawHeaders || [],
+        selectedPackageHeaders,
+        configuredPackages || []
+      );
+    } catch (err) {
+      console.error('Failed to process patient records:', err);
+      return [];
+    }
   }, [parsedExcelData, selectedPackageHeaders, configuredPackages]);
 
   // Aggregate all unique departments across all active packages
   const allConfiguredDepartments = useMemo(() => {
     const set = new Set<string>();
 
-    selectedPackageHeaders.forEach((rawHdr) => {
-      const match = findPackageMatch(rawHdr, configuredPackages);
-      if (match.isExactMatch && match.matchedPackage) {
-        const deptConfigs = getPackageDepartmentConfigs(match.matchedPackage);
-        deptConfigs
-          .filter((d) => d.isActive)
-          .forEach((d) => set.add(d.department));
-      }
-    });
+    try {
+      (selectedPackageHeaders || []).forEach((rawHdr) => {
+        if (!rawHdr) return;
+        const match = findPackageMatch(rawHdr, configuredPackages || []);
+        if (match?.isExactMatch && match.matchedPackage) {
+          const deptConfigs = getPackageDepartmentConfigs(match.matchedPackage);
+          (deptConfigs || [])
+            .filter((d) => d && d.isActive && d.department)
+            .forEach((d) => set.add(d.department.trim()));
+        }
+      });
+    } catch (err) {
+      console.error('Failed to aggregate configured departments:', err);
+    }
 
     return Array.from(set).sort();
   }, [selectedPackageHeaders, configuredPackages]);
@@ -200,16 +210,21 @@ export default function App() {
   const validationIssueCount = useMemo(() => {
     if (!parsedExcelData) return 0;
     let issues = 0;
-    for (const rawHdr of selectedPackageHeaders) {
-      const match = findPackageMatch(rawHdr, configuredPackages);
-      if (!match.isExactMatch) {
-        issues++;
-      } else if (match.matchedPackage) {
-        const val = validateDepartmentConfigs(match.matchedPackage);
-        if (!val.isValid || val.missingRevenueDepts.length > 0) {
+    try {
+      for (const rawHdr of (selectedPackageHeaders || [])) {
+        if (!rawHdr) continue;
+        const match = findPackageMatch(rawHdr, configuredPackages || []);
+        if (!match?.isExactMatch) {
           issues++;
+        } else if (match.matchedPackage) {
+          const val = validateDepartmentConfigs(match.matchedPackage);
+          if (!val?.isValid || (val?.missingRevenueDepts && val.missingRevenueDepts.length > 0)) {
+            issues++;
+          }
         }
       }
+    } catch (err) {
+      console.error('Failed to calculate validation issues:', err);
     }
     return issues;
   }, [parsedExcelData, selectedPackageHeaders, configuredPackages]);

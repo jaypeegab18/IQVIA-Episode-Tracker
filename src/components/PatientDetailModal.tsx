@@ -63,8 +63,8 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                 Gross Package Revenue
               </span>
               <div className="text-xl font-bold text-white">
-                {settings.currencySymbol}
-                {record.packageRevenue.toLocaleString()}
+                {settings?.currencySymbol || '₱'}
+                {(record.packageRevenue || 0).toLocaleString()}
               </div>
             </div>
           </div>
@@ -77,7 +77,7 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                 Triggered Department Episodes & Revenue
               </h4>
               <span className="text-xs font-bold text-slate-900">
-                Total Episodes: <strong className="text-blue-600">{record.totalEpisodes}</strong>
+                Total Episodes: <strong className="text-blue-600">{record.totalEpisodes || 0}</strong>
               </span>
             </div>
 
@@ -100,7 +100,7 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                     </tr>
                   ) : (
                     depts.map((dept) => {
-                      const episodes = record.departmentEpisodes[dept] || 0;
+                      const episodes = record.departmentEpisodes?.[dept] || 0;
                       const rate = record.departmentRates?.[dept] ?? 0;
                       const revenue = record.departmentRevenues?.[dept] ?? episodes * rate;
 
@@ -115,12 +115,12 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-right text-slate-700">
-                            {settings.currencySymbol}
-                            {rate.toLocaleString()}
+                            {settings?.currencySymbol || '₱'}
+                            {(rate || 0).toLocaleString()}
                           </td>
                           <td className="py-2.5 px-3 text-right font-bold text-emerald-600">
-                            {settings.currencySymbol}
-                            {revenue.toLocaleString()}
+                            {settings?.currencySymbol || '₱'}
+                            {(revenue || 0).toLocaleString()}
                           </td>
                         </tr>
                       );
@@ -131,11 +131,11 @@ export const PatientDetailModal: React.FC<PatientDetailModalProps> = ({
                   <tr>
                     <td className="py-2 px-3 uppercase text-[10px]">Total</td>
                     <td className="py-2 px-3 text-center text-blue-700">
-                      {record.totalEpisodes}
+                      {record.totalEpisodes || 0}
                     </td>
                     <td className="py-2 px-3 text-right text-slate-400">—</td>
                     <td className="py-2 px-3 text-right text-emerald-700">
-                      {settings.currencySymbol}
+                      {settings?.currencySymbol || '₱'}
                       {(record.totalDepartmentRevenue || 0).toLocaleString()}
                     </td>
                   </tr>

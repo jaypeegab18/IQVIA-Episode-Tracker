@@ -265,7 +265,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {parsedData.headerMetaList.map((meta, idx) => (
-                    <tr key={meta.header} className="hover:bg-slate-50/50">
+                    <tr key={`${meta.header}-${idx}`} className="hover:bg-slate-50/50">
                       <td className="py-2 px-3 text-center text-slate-400 text-[11px]">
                         {idx + 1}
                       </td>
@@ -294,7 +294,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
                         </span>
                       </td>
                       <td className="py-2 px-4 text-slate-500 text-[11px] truncate max-w-[200px]">
-                        {meta.sampleValues.join(', ') || '—'}
+                        {(meta.sampleValues || []).map((v) => String(v)).join(', ') || '—'}
                       </td>
                     </tr>
                   ))}

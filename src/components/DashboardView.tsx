@@ -55,10 +55,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // Filter records if a specific package is chosen in the dropdown
   const filteredRecords = useMemo(() => {
+    const list = Array.isArray(patientRecords) ? patientRecords.filter(Boolean) : [];
     if (activePackageFilter === 'ALL') {
-      return patientRecords;
+      return list;
     }
-    return patientRecords.filter(
+    return list.filter(
       (r) =>
         r.mappedPackageName === activePackageFilter ||
         r.rawPackageHeader === activePackageFilter
@@ -72,6 +73,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const uniquePatientsCount = useMemo(() => {
     const patientSet = new Set<string>();
     filteredRecords.forEach((rec) => {
+      if (!rec) return;
       const key = rec.mrn?.trim() || rec.patientName?.trim() || rec.id;
       if (key) {
         patientSet.add(key);
@@ -81,25 +83,26 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, [filteredRecords]);
 
   const totalDepartmentRevenue = useMemo(() => {
-    return filteredRecords.reduce((acc, r) => acc + (r.totalDepartmentRevenue || 0), 0);
+    return filteredRecords.reduce((acc, r) => acc + (r?.totalDepartmentRevenue || 0), 0);
   }, [filteredRecords]);
 
   const totalDepartmentEpisodes = useMemo(() => {
-    return filteredRecords.reduce((acc, r) => acc + (r.totalEpisodes || 0), 0);
+    return filteredRecords.reduce((acc, r) => acc + (r?.totalEpisodes || 0), 0);
   }, [filteredRecords]);
 
   // Department-level metrics
   const departmentMetrics = useMemo(() => {
     const map: Record<string, { totalEpisodes: number; totalRevenue: number; patientCount: number }> = {};
 
-    allConfiguredDepartments.forEach((dept) => {
-      map[dept] = { totalEpisodes: 0, totalRevenue: 0, patientCount: 0 };
+    (allConfiguredDepartments || []).forEach((dept) => {
+      if (dept) map[dept] = { totalEpisodes: 0, totalRevenue: 0, patientCount: 0 };
     });
 
     filteredRecords.forEach((rec) => {
+      if (!rec) return;
       Object.entries(rec.departmentEpisodes || {}).forEach(([dept, episodes]) => {
         const numEpisodes = Number(episodes) || 0;
-        if (numEpisodes <= 0) return;
+        if (numEpisodes <= 0 || !dept) return;
         if (!map[dept]) {
           map[dept] = { totalEpisodes: 0, totalRevenue: 0, patientCount: 0 };
         }
@@ -113,9 +116,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     return Object.entries(map)
       .map(([department, data]) => ({
         department,
-        totalEpisodes: data.totalEpisodes,
-        totalRevenue: data.totalRevenue,
-        patientCount: data.patientCount,
+        totalEpisodes: data.totalEpisodes || 0,
+        totalRevenue: data.totalRevenue || 0,
+        patientCount: data.patientCount || 0,
       }))
       .filter((d) => d.totalEpisodes > 0 || activePackageFilter !== 'ALL')
       .sort((a, b) => b.totalRevenue - a.totalRevenue || b.totalEpisodes - a.totalEpisodes);
@@ -137,11 +140,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     > = {};
 
     filteredRecords.forEach((rec) => {
-      const key = rec.mappedPackageName || rec.rawPackageHeader;
+      if (!rec) return;
+      const key = rec.mappedPackageName || rec.rawPackageHeader || 'Unknown Package';
       if (!pkgMap[key]) {
         pkgMap[key] = {
-          rawHeader: rec.rawPackageHeader,
-          mappedName: rec.mappedPackageName,
+          rawHeader: rec.rawPackageHeader || key,
+          mappedName: rec.mappedPackageName || key,
           patientCount: 0,
           excelRevenue: 0,
           deptRevenue: 0,
@@ -161,9 +165,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   // Unique package list for switcher dropdown
   const uniquePackages = useMemo(() => {
     const set = new Set<string>();
-    patientRecords.forEach((r) => set.add(r.mappedPackageName));
-    selectedPackageHeaders.forEach((h) => set.add(h));
-    return Array.from(set).sort();
+    (patientRecords || []).forEach((r) => {
+      if (r?.mappedPackageName) set.add(r.mappedPackageName);
+      if (r?.rawPackageHeader) set.add(r.rawPackageHeader);
+    });
+    (selectedPackageHeaders || []).forEach((h) => {
+      if (h) set.add(h);
+    });
+    return Array.from(set).filter(Boolean).sort();
   }, [patientRecords, selectedPackageHeaders]);
 
   if (!hasData) {
@@ -365,14 +374,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
                       <td className="py-3.5 px-4 text-center">
                         <span className="px-3 py-1 bg-blue-50 text-blue-700 font-bold rounded-md border border-blue-200 text-xs inline-block">
-                          {row.totalEpisodes} Episodes
+                          {(row.totalEpisodes || 0)} Episodes
                         </span>
                       </td>
 
                       <td className="py-3.5 px-4 text-right">
                         <span className="font-extrabold text-emerald-600 text-base">
-                          {settings.currencySymbol}
-                          {row.totalRevenue.toLocaleString()}
+                          {settings?.currencySymbol || '₱'}
+                          {(row.totalRevenue || 0).toLocaleString()}
                         </span>
                       </td>
 
@@ -380,20 +389,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         <div className="space-y-1">
                           <div className="flex items-center justify-between text-[11px]">
                             <span className="font-bold text-slate-700">
-                              {percentOfTotal.toFixed(1)}%
+                              {(percentOfTotal || 0).toFixed(1)}%
                             </span>
                           </div>
                           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                             <div
                               className="bg-emerald-500 h-full rounded-full transition-all duration-500"
-                              style={{ width: `${percentOfTotal}%` }}
+                              style={{ width: `${Math.min(100, Math.max(0, percentOfTotal || 0))}%` }}
                             />
                           </div>
                         </div>
                       </td>
 
                       <td className="py-3.5 px-4 text-center font-bold text-slate-800">
-                        {row.patientCount}
+                        {(row.patientCount || 0)}
                       </td>
                     </tr>
                   );
@@ -407,17 +416,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   Total Department Revenue:
                 </td>
                 <td className="py-4 px-4 text-center text-blue-700 text-sm">
-                  {totalDepartmentEpisodes.toLocaleString()} Episodes
+                  {(totalDepartmentEpisodes || 0).toLocaleString()} Episodes
                 </td>
                 <td className="py-4 px-4 text-right text-emerald-700 text-lg font-black">
-                  {settings.currencySymbol}
-                  {totalDepartmentRevenue.toLocaleString()}
+                  {settings?.currencySymbol || '₱'}
+                  {(totalDepartmentRevenue || 0).toLocaleString()}
                 </td>
                 <td className="py-4 px-4 text-slate-500 text-xs">
                   100%
                 </td>
                 <td className="py-4 px-4 text-center text-slate-800">
-                  {totalPackagesUsed} Packages
+                  {(totalPackagesUsed || 0)} Packages
                 </td>
               </tr>
             </tfoot>
@@ -439,15 +448,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onClick={onOpenSummary}
             className="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-1"
           >
-            <span>View Patient List ({totalPackagesUsed})</span>
+            <span>View Patient List ({(totalPackagesUsed || 0)})</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {packageMetrics.map((pkg) => (
+          {packageMetrics.map((pkg, pIdx) => (
             <div
-              key={pkg.mappedName || pkg.rawHeader}
+              key={`${pkg.mappedName || pkg.rawHeader || 'pkg'}-${pIdx}`}
               className="p-4 bg-slate-50 rounded-lg border border-slate-200 flex flex-col justify-between space-y-3 hover:border-slate-300 transition-colors"
             >
               <div>
@@ -456,14 +465,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     {pkg.mappedName || pkg.rawHeader}
                   </span>
                   <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded text-[11px] font-bold shrink-0">
-                    {pkg.patientCount} Used
+                    {(pkg.patientCount || 0)} Used
                   </span>
                 </div>
 
                 <div className="mt-2 text-xs text-slate-500">
                   <span className="font-medium">Triggered Departments: </span>
                   <span className="text-slate-700">
-                    {pkg.departments.length > 0 ? pkg.departments.join(', ') : 'None'}
+                    {pkg.departments && pkg.departments.length > 0 ? pkg.departments.join(', ') : 'None'}
                   </span>
                 </div>
               </div>
@@ -474,8 +483,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     Total Dept Revenue
                   </span>
                   <span className="font-bold text-emerald-700 text-sm">
-                    {settings.currencySymbol}
-                    {pkg.deptRevenue.toLocaleString()}
+                    {settings?.currencySymbol || '₱'}
+                    {(pkg.deptRevenue || 0).toLocaleString()}
                   </span>
                 </div>
 
@@ -484,7 +493,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     Episodes
                   </span>
                   <span className="font-bold text-blue-600 text-sm">
-                    {pkg.deptEpisodes} ep
+                    {(pkg.deptEpisodes || 0)} ep
                   </span>
                 </div>
               </div>

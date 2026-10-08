@@ -261,7 +261,7 @@ export const ConfigImportExportModal: React.FC<ConfigImportExportModalProps> = (
                     </span>
                   </div>
 
-                  {importResult.errors.length > 0 && (
+                  {importResult.errors && importResult.errors.length > 0 && (
                     <ul className="list-disc pl-5 space-y-1 text-red-700 text-[11px]">
                       {importResult.errors.map((err, i) => (
                         <li key={i}>{err}</li>
@@ -269,7 +269,7 @@ export const ConfigImportExportModal: React.FC<ConfigImportExportModalProps> = (
                     </ul>
                   )}
 
-                  {importResult.warnings.length > 0 && (
+                  {importResult.warnings && importResult.warnings.length > 0 && (
                     <ul className="list-disc pl-5 space-y-1 text-amber-700 text-[11px]">
                       {importResult.warnings.map((warn, i) => (
                         <li key={i}>{warn}</li>

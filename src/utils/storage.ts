@@ -194,6 +194,8 @@ export interface ImportResult {
     existingPkg: ConfiguredPackage;
     newPkg: ConfiguredPackage;
   }[];
+  errors?: string[];
+  warnings?: string[];
 }
 
 export function validateAndParseImportJson(

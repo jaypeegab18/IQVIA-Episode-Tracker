@@ -4,7 +4,7 @@ import { ConfiguredPackage } from '../types';
  * Normalizes text for comparison (lowercase, strip special punctuation, collapse spaces)
  */
 export function normalizeText(text: string): string {
-  if (!text) return '';
+  if (!text || typeof text !== 'string') return '';
   return text
     .toLowerCase()
     .replace(/[^\w\s]/g, ' ')
@@ -50,8 +50,9 @@ export function levenshteinDistance(a: string, b: string): number {
  * Calculates similarity between 0 and 1
  */
 export function calculateSimilarity(str1: string, str2: string): number {
-  const s1 = normalizeText(str1);
-  const s2 = normalizeText(str2);
+  if (!str1 || !str2) return 0.0;
+  const s1 = normalizeText(String(str1));
+  const s2 = normalizeText(String(str2));
 
   if (s1 === s2) return 1.0;
   if (!s1 || !s2) return 0.0;
@@ -90,8 +91,8 @@ export function findPackageMatch(
   excelHeader: string,
   configuredPackages: ConfiguredPackage[]
 ): MatchResult {
-  const normHeader = normalizeText(excelHeader);
-  if (!normHeader) {
+  const normHeader = normalizeText(String(excelHeader || ''));
+  if (!normHeader || !Array.isArray(configuredPackages)) {
     return {
       isExactMatch: false,
       matchedPackage: null,

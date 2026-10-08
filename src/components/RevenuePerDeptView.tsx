@@ -197,8 +197,10 @@ export const RevenuePerDeptView: React.FC<RevenuePerDeptViewProps> = ({
   // Unique packages for dropdown
   const uniquePackageNames = useMemo(() => {
     const set = new Set<string>();
-    patientRecords.forEach((r) => set.add(r.mappedPackageName));
-    return Array.from(set).sort();
+    (patientRecords || []).forEach((r) => {
+      if (r?.mappedPackageName) set.add(r.mappedPackageName);
+    });
+    return Array.from(set).filter(Boolean).sort();
   }, [patientRecords]);
 
   const hasData = patientRecords.length > 0;
