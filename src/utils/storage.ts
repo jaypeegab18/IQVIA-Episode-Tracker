@@ -1,4 +1,5 @@
 import { ConfiguredPackage, AppSettings, ConfigurationExport } from '../types';
+import { getPackagePrice } from './packageHelper';
 
 const DB_NAME = 'HospitalPackageRevenueDB';
 const DB_VERSION = 1;
@@ -323,11 +324,21 @@ export async function clearUploadedSession(): Promise<void> {
 }
 
 export function exportConfigAsJson(packages: ConfiguredPackage[], settings: AppSettings): string {
+  const normalizedPackages = (packages || []).map((pkg) => {
+    const price = getPackagePrice(pkg);
+    return {
+      ...pkg,
+      packagePrice: price,
+      defaultPrice: price,
+      price: price, // For backwards/external compatibility
+    };
+  });
+
   const exportData: ConfigurationExport = {
     version: '1.0.0',
     appName: 'Package Revenue and Episode Reporting System',
     exportedAt: new Date().toISOString(),
-    packages,
+    packages: normalizedPackages,
     settings,
     commonDepartments: getCommonDepartments(),
   };
@@ -390,22 +401,39 @@ export function validateAndParseImportJson(
     );
     const existingMapById = new Map(existingPackages.filter((p) => p && p.id).map((p) => [p.id, p]));
 
-    for (const rawPkg of importedPackages) {
+    for (const rawPkg of importedPackages as any[]) {
       if (!rawPkg.name || typeof rawPkg.name !== 'string') continue;
+
+      const rawPrice =
+        typeof rawPkg.packagePrice === 'number' && rawPkg.packagePrice >= 0
+          ? rawPkg.packagePrice
+          : typeof rawPkg.defaultPrice === 'number' && rawPkg.defaultPrice >= 0
+          ? rawPkg.defaultPrice
+          : typeof rawPkg.price === 'number' && rawPkg.price >= 0
+          ? rawPkg.price
+          : undefined;
 
       const cleanPkg: ConfiguredPackage = {
         id: rawPkg.id || `pkg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         name: rawPkg.name.trim(),
+        packageName: rawPkg.packageName || rawPkg.name.trim(),
         alias: rawPkg.alias?.trim() || rawPkg.name.trim(),
         mappedHeaders: Array.isArray(rawPkg.mappedHeaders) ? rawPkg.mappedHeaders : [rawPkg.name],
         departmentMappings: Array.isArray(rawPkg.departmentMappings) ? rawPkg.departmentMappings : [],
+        departmentConfigs: Array.isArray(rawPkg.departmentConfigs) ? rawPkg.departmentConfigs : [],
         episodeMultiplier: rawPkg.episodeMultiplier || {},
         departmentRevenueConfig: rawPkg.departmentRevenueConfig || {},
+        packagePrice: rawPrice,
+        defaultPrice: rawPrice,
         description: rawPkg.description || '',
         color: rawPkg.color || undefined,
         createdAt: rawPkg.createdAt || Date.now(),
         updatedAt: rawPkg.updatedAt || Date.now(),
       };
+
+      // If price was undefined, compute from department configs
+      cleanPkg.packagePrice = getPackagePrice(cleanPkg);
+      cleanPkg.defaultPrice = cleanPkg.packagePrice;
 
       const match =
         existingMapById.get(cleanPkg.id) ||

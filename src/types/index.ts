@@ -28,6 +28,7 @@ export interface ConfiguredPackage {
   description?: string;
   packagePrice?: number; // Configured package selling price
   defaultPrice?: number;
+  price?: number; // Alias for packagePrice for generated JSON export compatibility
   color?: string;
   createdAt: number;
   updatedAt: number;

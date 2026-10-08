@@ -20,7 +20,7 @@ import {
 import { ConfiguredPackage, AppSettings } from '../types';
 import { PackageConfigModal } from './PackageConfigModal';
 import { PackageDeleteConfirmModal } from './PackageDeleteConfirmModal';
-import { getPackageDepartmentConfigs, validateDepartmentConfigs } from '../utils/packageHelper';
+import { getPackageDepartmentConfigs, validateDepartmentConfigs, getPackagePrice } from '../utils/packageHelper';
 
 interface PackageConfigViewProps {
   configuredPackages: ConfiguredPackage[];
@@ -176,13 +176,8 @@ export const PackageConfigView: React.FC<PackageConfigViewProps> = ({
               0
             );
 
-            // Package Price configured by user (e.g. ₱42,000)
-            const configuredPackagePrice =
-              typeof pkg.packagePrice === 'number'
-                ? pkg.packagePrice
-                : typeof pkg.defaultPrice === 'number'
-                ? pkg.defaultPrice
-                : null;
+            // Package Price configured by user or computed from department rates
+            const configuredPackagePrice = getPackagePrice(pkg);
 
             return (
               <div

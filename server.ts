@@ -30,13 +30,79 @@ interface DatabaseSchema {
   } | null;
 }
 
+const DEFAULT_SEED_PACKAGES = [
+  {
+    id: 'pkg_male_executive_ecu',
+    name: 'Male Executive Check Up',
+    packageName: 'Male Executive Check Up',
+    alias: 'ECU-MALE',
+    packagePrice: 15000,
+    defaultPrice: 15000,
+    mappedHeaders: ['Male Executive Check Up', 'ECU Male', 'Executive Check Up Male'],
+    departmentConfigs: [
+      { department: 'Laboratory', episodesPerPatient: 1, revenueAmount: 5000, isActive: true },
+      { department: 'Radiology', episodesPerPatient: 1, revenueAmount: 3500, isActive: true },
+      { department: 'NICIS', episodesPerPatient: 1, revenueAmount: 4000, isActive: true },
+      { department: 'Ultrasound', episodesPerPatient: 1, revenueAmount: 2500, isActive: true },
+    ],
+    departmentMappings: ['Laboratory', 'Radiology', 'NICIS', 'Ultrasound'],
+    episodeMultiplier: { Laboratory: 1, Radiology: 1, NICIS: 1, Ultrasound: 1 },
+    departmentRevenueConfig: { Laboratory: 5000, Radiology: 3500, NICIS: 4000, Ultrasound: 2500 },
+    description: 'Comprehensive Male Executive Health Screening Package',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  },
+  {
+    id: 'pkg_female_executive_ecu',
+    name: 'Female Executive Check Up',
+    packageName: 'Female Executive Check Up',
+    alias: 'ECU-FEMALE',
+    packagePrice: 16500,
+    defaultPrice: 16500,
+    mappedHeaders: ['Female Executive Check Up', 'ECU Female', 'Executive Check Up Female'],
+    departmentConfigs: [
+      { department: 'Laboratory', episodesPerPatient: 1, revenueAmount: 5500, isActive: true },
+      { department: 'Radiology', episodesPerPatient: 1, revenueAmount: 4000, isActive: true },
+      { department: 'NICIS', episodesPerPatient: 1, revenueAmount: 4000, isActive: true },
+      { department: 'Ultrasound', episodesPerPatient: 1, revenueAmount: 3000, isActive: true },
+    ],
+    departmentMappings: ['Laboratory', 'Radiology', 'NICIS', 'Ultrasound'],
+    episodeMultiplier: { Laboratory: 1, Radiology: 1, NICIS: 1, Ultrasound: 1 },
+    departmentRevenueConfig: { Laboratory: 5500, Radiology: 4000, NICIS: 4000, Ultrasound: 3000 },
+    description: 'Comprehensive Female Executive Health Screening Package',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  },
+  {
+    id: 'pkg_basic_wellness',
+    name: 'Basic Health Screening',
+    packageName: 'Basic Health Screening',
+    alias: 'BASIC-WELLNESS',
+    packagePrice: 8500,
+    defaultPrice: 8500,
+    mappedHeaders: ['Basic Health Screening', 'Basic Checkup', 'Wellness Basic'],
+    departmentConfigs: [
+      { department: 'Laboratory', episodesPerPatient: 1, revenueAmount: 3500, isActive: true },
+      { department: 'Radiology', episodesPerPatient: 1, revenueAmount: 2500, isActive: true },
+      { department: 'Cardiology / ECG', episodesPerPatient: 1, revenueAmount: 2500, isActive: true },
+    ],
+    departmentMappings: ['Laboratory', 'Radiology', 'Cardiology / ECG'],
+    episodeMultiplier: { Laboratory: 1, Radiology: 1, 'Cardiology / ECG': 1 },
+    departmentRevenueConfig: { Laboratory: 3500, Radiology: 2500, 'Cardiology / ECG': 2500 },
+    description: 'Essential OPD Health Screening Package',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  },
+];
+
 function readDb(): DatabaseSchema {
   try {
     if (fs.existsSync(DB_FILE)) {
       const data = fs.readFileSync(DB_FILE, 'utf-8');
       const parsed = JSON.parse(data);
+      const pkgs = Array.isArray(parsed.packages) && parsed.packages.length > 0 ? parsed.packages : DEFAULT_SEED_PACKAGES;
       return {
-        packages: Array.isArray(parsed.packages) ? parsed.packages : [],
+        packages: pkgs,
         settings: parsed.settings || {
           currencySymbol: '₱',
           defaultEpisodeCount: 1,
@@ -65,7 +131,7 @@ function readDb(): DatabaseSchema {
   }
 
   return {
-    packages: [],
+    packages: DEFAULT_SEED_PACKAGES,
     settings: {
       currencySymbol: '₱',
       defaultEpisodeCount: 1,

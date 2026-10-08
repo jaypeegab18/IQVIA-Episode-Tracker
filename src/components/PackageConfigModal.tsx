@@ -115,7 +115,7 @@ export const PackageConfigModal: React.FC<PackageConfigModalProps> = ({
           },
         ];
         setDeptConfigs(defaultDepts);
-        setPackagePrice('');
+        setPackagePrice('15000');
       }
       setHeaderInput('');
       setNewDeptName('');
@@ -249,7 +249,7 @@ export const PackageConfigModal: React.FC<PackageConfigModalProps> = ({
       syncPackageDepartmentConfigs(deptConfigs);
 
     const priceNum = parseFloat(packagePrice);
-    const finalPackagePrice = !isNaN(priceNum) && priceNum >= 0 ? priceNum : undefined;
+    const finalPackagePrice = !isNaN(priceNum) && priceNum >= 0 ? priceNum : totalDeptRevenuePerPatient;
 
     const pkgToSave: ConfiguredPackage = {
       id: targetPkg?.id || `pkg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,

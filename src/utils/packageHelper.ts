@@ -1,6 +1,24 @@
 import { ConfiguredPackage, PackageDepartmentConfig, PackageDeptValidationDetail } from '../types';
 
 /**
+ * Returns the effective package selling price for a configured package.
+ * Prefers explicitly set packagePrice, then defaultPrice, then fallback to sum of active department rates.
+ */
+export function getPackagePrice(pkg: ConfiguredPackage): number {
+  if (!pkg) return 0;
+  if (typeof pkg.packagePrice === 'number' && pkg.packagePrice >= 0) {
+    return pkg.packagePrice;
+  }
+  if (typeof pkg.defaultPrice === 'number' && pkg.defaultPrice >= 0) {
+    return pkg.defaultPrice;
+  }
+  const deptConfigs = getPackageDepartmentConfigs(pkg);
+  return deptConfigs
+    .filter((d) => d.isActive)
+    .reduce((acc, d) => acc + (d.episodesPerPatient || 1) * (d.revenueAmount || 0), 0);
+}
+
+/**
  * Normalizes and extracts the structured department configs for a package.
  * Seamlessly backwards compatible with legacy departmentMappings, episodeMultiplier, and departmentRevenueConfig.
  */
