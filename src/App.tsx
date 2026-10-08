@@ -10,6 +10,9 @@ import {
   savePackages,
   getAppSettings,
   saveAppSettings,
+  getUploadedSession,
+  saveUploadedSession,
+  clearUploadedSession,
 } from './utils/storage';
 import {
   parseExcelWorkbook,
@@ -59,16 +62,21 @@ export default function App() {
   const [isClearDataModalOpen, setIsClearDataModalOpen] = useState(false);
   const [quickConfigPackageHeader, setQuickConfigPackageHeader] = useState<string | null>(null);
 
-  // Load saved packages and settings on mount from persistent storage
+  // Load saved packages, settings, and active session on mount from persistent storage
   useEffect(() => {
     async function loadData() {
       try {
-        const [savedPkgs, savedSettings] = await Promise.all([
+        const [savedPkgs, savedSettings, savedSession] = await Promise.all([
           getSavedPackages(),
           getAppSettings(),
+          getUploadedSession(),
         ]);
         if (savedPkgs) setConfiguredPackages(savedPkgs);
         if (savedSettings) setSettings(savedSettings);
+        if (savedSession?.parsedExcelData) {
+          setParsedExcelData(savedSession.parsedExcelData);
+          setSelectedPackageHeaders(savedSession.selectedPackageHeaders || []);
+        }
       } catch (err) {
         console.error('Failed to load initial configurations:', err);
       }
@@ -126,6 +134,9 @@ export default function App() {
       // Select all detected package headers by default
       setSelectedPackageHeaders(parsed.detectedPackageHeaders);
 
+      // Save uploaded session to central database server
+      saveUploadedSession(parsed, parsed.detectedPackageHeaders);
+
       // Switch to dashboard tab
       setActiveTab('dashboard');
     } catch (err: any) {
@@ -149,20 +160,29 @@ export default function App() {
 
   // Toggle single package selection
   const handleTogglePackage = (header: string) => {
-    setSelectedPackageHeaders((prev) =>
-      prev.includes(header) ? prev.filter((h) => h !== header) : [...prev, header]
-    );
+    setSelectedPackageHeaders((prev) => {
+      const next = prev.includes(header) ? prev.filter((h) => h !== header) : [...prev, header];
+      if (parsedExcelData) {
+        saveUploadedSession(parsedExcelData, next);
+      }
+      return next;
+    });
   };
 
   // Select all detected packages
   const handleSelectAllPackages = () => {
     if (!parsedExcelData) return;
-    setSelectedPackageHeaders([...parsedExcelData.detectedPackageHeaders]);
+    const allHeaders = [...parsedExcelData.detectedPackageHeaders];
+    setSelectedPackageHeaders(allHeaders);
+    saveUploadedSession(parsedExcelData, allHeaders);
   };
 
   // Deselect all packages
   const handleDeselectAllPackages = () => {
     setSelectedPackageHeaders([]);
+    if (parsedExcelData) {
+      saveUploadedSession(parsedExcelData, []);
+    }
   };
 
   // Dynamically Process Patient Records based on selected packages and configured packages
@@ -234,6 +254,7 @@ export default function App() {
     setParsedExcelData(null);
     setSelectedPackageHeaders([]);
     setUploadError(null);
+    clearUploadedSession();
     setActiveTab('dashboard');
   };
 

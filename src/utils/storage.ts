@@ -55,7 +55,23 @@ function openDB(): Promise<IDBDatabase> {
   });
 }
 
+// Centralized API queries with IndexedDB / localStorage fallback
 export async function getSavedPackages(): Promise<ConfiguredPackage[]> {
+  try {
+    const res = await fetch('/api/packages');
+    if (res.ok) {
+      const serverPkgs = await res.json();
+      if (Array.isArray(serverPkgs)) {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_PACKAGES_KEY, JSON.stringify(serverPkgs));
+        } catch {}
+        return serverPkgs.filter((p) => p && p.name);
+      }
+    }
+  } catch (err) {
+    console.warn('Central server database fetch failed for packages, using local storage fallback:', err);
+  }
+
   try {
     const db = await openDB();
     return new Promise((resolve) => {
@@ -66,14 +82,13 @@ export async function getSavedPackages(): Promise<ConfiguredPackage[]> {
       request.onsuccess = () => {
         const results = request.result as ConfiguredPackage[];
         if (results && results.length > 0) {
-          resolve(results.filter(p => p && p.name));
+          resolve(results.filter((p) => p && p.name));
         } else {
-          // Check localStorage fallback
           const local = localStorage.getItem(LOCAL_STORAGE_PACKAGES_KEY);
           if (local) {
             try {
               const parsed = JSON.parse(local);
-              resolve(Array.isArray(parsed) ? parsed.filter(p => p && p.name) : []);
+              resolve(Array.isArray(parsed) ? parsed.filter((p) => p && p.name) : []);
             } catch {
               resolve([]);
             }
@@ -86,7 +101,7 @@ export async function getSavedPackages(): Promise<ConfiguredPackage[]> {
         const local = localStorage.getItem(LOCAL_STORAGE_PACKAGES_KEY);
         try {
           const parsed = local ? JSON.parse(local) : [];
-          resolve(Array.isArray(parsed) ? parsed.filter(p => p && p.name) : []);
+          resolve(Array.isArray(parsed) ? parsed.filter((p) => p && p.name) : []);
         } catch {
           resolve([]);
         }
@@ -98,7 +113,7 @@ export async function getSavedPackages(): Promise<ConfiguredPackage[]> {
       const local = localStorage.getItem(LOCAL_STORAGE_PACKAGES_KEY);
       if (local) {
         const parsed = JSON.parse(local);
-        return Array.isArray(parsed) ? parsed.filter(p => p && p.name) : [];
+        return Array.isArray(parsed) ? parsed.filter((p) => p && p.name) : [];
       }
     } catch {
       return [];
@@ -108,12 +123,25 @@ export async function getSavedPackages(): Promise<ConfiguredPackage[]> {
 }
 
 export async function savePackages(packages: ConfiguredPackage[]): Promise<void> {
+  // Sync to local storage
   try {
     localStorage.setItem(LOCAL_STORAGE_PACKAGES_KEY, JSON.stringify(packages));
   } catch (e) {
     console.error('Failed to write to localStorage', e);
   }
 
+  // Save to Central Database Server
+  try {
+    await fetch('/api/packages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(packages),
+    });
+  } catch (err) {
+    console.error('Failed to save packages to central database:', err);
+  }
+
+  // Also sync to IndexedDB
   try {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -127,11 +155,48 @@ export async function savePackages(packages: ConfiguredPackage[]): Promise<void>
       tx.onerror = () => reject(tx.error);
     });
   } catch (err) {
-    console.warn('IndexedDB save failed, saved to localStorage only:', err);
+    console.warn('IndexedDB save failed, saved to server & localStorage:', err);
+  }
+}
+
+export async function saveSinglePackage(pkg: ConfiguredPackage): Promise<void> {
+  try {
+    await fetch('/api/packages/upsert', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pkg),
+    });
+  } catch (err) {
+    console.error('Failed to upsert single package to central database:', err);
+  }
+}
+
+export async function deleteSinglePackage(pkgId: string): Promise<void> {
+  try {
+    await fetch(`/api/packages/${encodeURIComponent(pkgId)}`, {
+      method: 'DELETE',
+    });
+  } catch (err) {
+    console.error('Failed to delete package from central database:', err);
   }
 }
 
 export async function getAppSettings(): Promise<AppSettings> {
+  try {
+    const res = await fetch('/api/settings');
+    if (res.ok) {
+      const serverSettings = await res.json();
+      if (serverSettings) {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_SETTINGS_KEY, JSON.stringify(serverSettings));
+        } catch {}
+        return { ...DEFAULT_SETTINGS, ...serverSettings };
+      }
+    }
+  } catch (err) {
+    console.warn('Central server database fetch failed for settings, using local fallback:', err);
+  }
+
   try {
     const local = localStorage.getItem(LOCAL_STORAGE_SETTINGS_KEY);
     if (local) {
@@ -149,6 +214,16 @@ export async function saveAppSettings(settings: AppSettings): Promise<void> {
   } catch (e) {
     console.error('Failed to save settings to localStorage', e);
   }
+
+  try {
+    await fetch('/api/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(settings),
+    });
+  } catch (err) {
+    console.error('Failed to save settings to central database:', err);
+  }
 }
 
 export function getCommonDepartments(): string[] {
@@ -163,11 +238,87 @@ export function getCommonDepartments(): string[] {
   return DEFAULT_COMMON_DEPARTMENTS;
 }
 
+export async function getCommonDepartmentsAsync(): Promise<string[]> {
+  try {
+    const res = await fetch('/api/departments');
+    if (res.ok) {
+      const depts = await res.json();
+      if (Array.isArray(depts) && depts.length > 0) {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_DEPTS_KEY, JSON.stringify(depts));
+        } catch {}
+        return depts;
+      }
+    }
+  } catch (err) {
+    console.warn('Central server database fetch failed for departments:', err);
+  }
+
+  return getCommonDepartments();
+}
+
 export function saveCommonDepartments(depts: string[]): void {
   try {
     localStorage.setItem(LOCAL_STORAGE_DEPTS_KEY, JSON.stringify(depts));
   } catch (e) {
     console.error('Failed to save common departments', e);
+  }
+
+  fetch('/api/departments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(depts),
+  }).catch((err) => console.error('Failed to save common departments to central database:', err));
+}
+
+export async function saveCommonDepartmentsAsync(depts: string[]): Promise<void> {
+  saveCommonDepartments(depts);
+}
+
+export async function getUploadedSession(): Promise<{
+  parsedExcelData: any | null;
+  selectedPackageHeaders: string[];
+}> {
+  try {
+    const res = await fetch('/api/session');
+    if (res.ok) {
+      const data = await res.json();
+      return {
+        parsedExcelData: data?.parsedExcelData || null,
+        selectedPackageHeaders: Array.isArray(data?.selectedPackageHeaders) ? data.selectedPackageHeaders : [],
+      };
+    }
+  } catch (err) {
+    console.warn('Failed to load active uploaded session from central database:', err);
+  }
+  return { parsedExcelData: null, selectedPackageHeaders: [] };
+}
+
+export async function saveUploadedSession(
+  parsedExcelData: any | null,
+  selectedPackageHeaders: string[]
+): Promise<void> {
+  try {
+    await fetch('/api/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        parsedExcelData,
+        selectedPackageHeaders,
+      }),
+    });
+  } catch (err) {
+    console.error('Failed to save uploaded session to central database:', err);
+  }
+}
+
+export async function clearUploadedSession(): Promise<void> {
+  try {
+    await fetch('/api/session', {
+      method: 'DELETE',
+    });
+  } catch (err) {
+    console.error('Failed to clear uploaded session from central database:', err);
   }
 }
 
@@ -235,9 +386,9 @@ export function validateAndParseImportJson(
     const conflicts: { existingPkg: ConfiguredPackage; newPkg: ConfiguredPackage }[] = [];
 
     const existingMapByName = new Map(
-      existingPackages.filter(p => p && p.name).map((p) => [p.name.trim().toLowerCase(), p])
+      existingPackages.filter((p) => p && p.name).map((p) => [p.name.trim().toLowerCase(), p])
     );
-    const existingMapById = new Map(existingPackages.filter(p => p && p.id).map((p) => [p.id, p]));
+    const existingMapById = new Map(existingPackages.filter((p) => p && p.id).map((p) => [p.id, p]));
 
     for (const rawPkg of importedPackages) {
       if (!rawPkg.name || typeof rawPkg.name !== 'string') continue;
